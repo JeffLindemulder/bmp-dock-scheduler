@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BMP Supplies — Brooks Dock Scheduler</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #18181a; --surface: #242426; --surface2: #2e2e30;
+    --border: #3a3a3c; --border2: #4a4a4c;
+    --text: #f0ede8; --text2: #a09d99; --text3: #6b6860;
+    --teal-bg: #0d2e22; --teal-border: #2d8c6a;
+    --blue-bg: #0c1e30; --blue-border: #2a6aaa;
+    --eve-bg: #2a2010; --eve-border: #c49a20;
+    --accent: #4dbf95; --accent-dark: #1a4f3a; --accent-light: #0d2e22;
+    --red: #e05555; --red-bg: #2a1212;
+    --radius: 8px; --shadow: 0 1px 3px rgba(0,0,0,0.3); --shadow-md: 0 4px 16px rgba(0,0,0,0.5);
+  }
+  body { font-family:'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; font-size:14px; }
+  #setup-screen { min-height:100vh; display:flex; align-items:center; justify-content:center; }
+  .setup-card { background:var(--surface); border-radius:12px; padding:40px 36px; width:380px; max-width:95vw; box-shadow:var(--shadow-md); text-align:center; border:1px solid var(--border); }
+  .setup-icon { font-size:36px; margin-bottom:12px; }
+  .setup-card h1 { font-size:20px; font-weight:700; margin-bottom:4px; }
+  .setup-card p { font-size:13px; color:var(--text2); margin-bottom:24px; }
+  .setup-card input { width:100%; border:1px solid var(--border2); border-radius:var(--radius); padding:10px 12px; font-size:14px; font-family:inherit; background:var(--bg); color:var(--text); outline:none; margin-bottom:12px; }
+  .setup-card input:focus { border-color:var(--accent); }
+  .setup-card button { width:100%; background:var(--accent-dark); color:#fff; border:none; border-radius:var(--radius); padding:11px; font-size:14px; font-weight:600; cursor:pointer; font-family:inherit; }
+  .setup-card button:hover { opacity:.88; }
+  #scheduler { display:none; }
+  header { background:var(--surface); border-bottom:1px solid var(--border); padding:0 1.5rem; display:flex; align-items:center; justify-content:space-between; height:56px; position:sticky; top:0; z-index:50; }
+  .logo { display:flex; align-items:center; gap:10px; }
+  .logo-icon { width:32px; height:32px; background:var(--accent-dark); border-radius:8px; display:flex; align-items:center; justify-content:center; color:#fff; font-size:16px; }
+  .logo-text { font-weight:700; font-size:15px; line-height:1.2; }
+  .logo-sub { font-size:11px; color:var(--text2); }
+  .sync-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#555; transition:background .3s; margin-left:4px; vertical-align:middle; }
+  .sync-dot.live { background:#4dbf95; }
+  .sync-dot.error { background:#e74c3c; }
+  .header-right { display:flex; align-items:center; gap:10px; }
+  .user-chip { background:var(--accent-light); color:var(--accent); border-radius:20px; padding:4px 12px; font-size:12px; font-weight:600; }
+  .week-nav { display:flex; align-items:center; gap:6px; background:var(--surface2); border-radius:var(--radius); padding:4px 8px; }
+  .week-nav button { background:none; border:none; cursor:pointer; padding:2px 6px; border-radius:4px; color:var(--text2); font-size:16px; line-height:1; }
+  .week-nav button:hover { background:var(--border); color:var(--text); }
+  #week-label { font-size:13px; font-weight:600; min-width:160px; text-align:center; }
+  .btn-today { background:var(--accent-dark); color:#fff; border:none; border-radius:var(--radius); padding:6px 14px; font-size:13px; font-weight:600; cursor:pointer; }
+  .stats-bar { background:var(--surface); border-bottom:1px solid var(--border); padding:8px 1.5rem; display:flex; gap:24px; align-items:center; flex-wrap:wrap; }
+  .stat { display:flex; align-items:center; gap:6px; font-size:13px; }
+  .stat-val { font-weight:700; font-size:15px; }
+  .stat-label { color:var(--text2); }
+  .stat-dot { width:8px; height:8px; border-radius:50%; background:var(--border2); }
+  .stat-dot.teal { background:var(--teal-border); }
+  .stat-dot.blue { background:var(--blue-border); }
+  .legend { display:flex; gap:16px; align-items:center; padding:10px 1.5rem 12px; flex-wrap:wrap; }
+  .leg { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--text2); }
+  .leg-swatch { width:14px; height:14px; border-radius:3px; border-left:3px solid; }
+  .grid-wrap { padding:1.25rem 1.5rem; overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; min-width:700px; table-layout:fixed; }
+  th, td { padding:0; }
+  .time-col { width:64px; }
+  .day-hdr { padding:8px 4px 6px; font-size:12px; font-weight:600; color:var(--text2); text-transform:uppercase; letter-spacing:.04em; line-height:1.4; text-align:center; }
+  .day-hdr.today-hdr { color:var(--accent); }
+  .day-date { font-size:11px; font-weight:400; color:var(--text3); }
+  .today-dot { display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--accent); margin-left:4px; vertical-align:middle; }
+  .hol-badge { display:inline-block; background:#3a2e00; color:#f0b429; border-radius:4px; font-size:9px; font-weight:700; padding:1px 4px; margin-top:2px; text-transform:uppercase; }
+  .door-th { text-align:center; font-size:10px; font-weight:600; color:var(--text3); letter-spacing:.06em; text-transform:uppercase; padding:2px 0 4px; border-bottom:1px solid var(--border); }
+  .time-td { text-align:right; padding-right:10px; font-size:11px; color:var(--text3); font-weight:500; white-space:nowrap; vertical-align:top; padding-top:10px; }
+  .time-td.eve { color:var(--eve-border); font-weight:700; }
+  .eve-divider td { background:var(--bg); padding:6px 0 4px; border:none; }
+  .eve-divider-inner { display:flex; align-items:center; gap:10px; padding:0 8px; }
+  .eve-divider-inner span { font-size:10px; font-weight:700; color:var(--eve-border); text-transform:uppercase; letter-spacing:.08em; white-space:nowrap; }
+  .eve-line { flex:1; height:1px; background:var(--eve-border); opacity:.3; }
+  .slot { border:1px solid var(--border); border-top:none; height:80px; vertical-align:top; position:relative; cursor:pointer; background:var(--surface); transition:background .12s; }
+  .slot:hover { background:var(--surface2); }
+  .slot.eve-slot { background:var(--eve-bg); }
+  .slot.eve-slot:hover { background:#332810; }
+  .slot.closed { background:repeating-linear-gradient(135deg,var(--surface2) 0,var(--surface2) 4px,var(--bg) 4px,var(--bg) 8px); cursor:default; pointer-events:none; }
+  .slot.booked-receiving { background:var(--teal-bg); border-left:3px solid var(--teal-border); }
+  .slot.booked-shipping { background:var(--blue-bg); border-left:3px solid var(--blue-border); }
+  .slot.continuation { opacity:.45; pointer-events:none; }
+  .slot.drag-over { background:#332a00 !important; border:2px dashed var(--eve-border) !important; }
+  .slot-inner { padding:5px 8px; height:100%; display:flex; flex-direction:column; justify-content:center; overflow:hidden; }
+  .slot-ref { font-size:12px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .slot-notes { font-size:10px; color:var(--text3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-style:italic; }
+  .slot-meta { font-size:10px; color:var(--text2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .slot-notes { font-size:10px; color:var(--text3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-style:italic; }
+  .add-icon { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:20px; color:var(--text3); opacity:0; transition:opacity .15s; pointer-events:none; }
+  .slot:not(.booked-receiving):not(.booked-shipping):not(.closed):hover .add-icon { opacity:1; }
+  .toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:var(--surface); color:var(--text); border:1px solid var(--border2); padding:10px 20px; border-radius:24px; font-size:13px; font-weight:500; opacity:0; pointer-events:none; transition:opacity .25s; z-index:200; white-space:nowrap; box-shadow:var(--shadow-md); }
+  .toast.show { opacity:1; }
+  .readonly-banner { background:#3a2000; color:#f0b429; text-align:center; padding:6px; font-size:12px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; }
+  .slot.ro { cursor:default !important; pointer-events:none; }
+  .slot.ro .add-icon { display:none !important; }
+
+  .modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,.6); display:none; align-items:center; justify-content:center; z-index:100; backdrop-filter:blur(2px); }
+  .modal-overlay.open { display:flex; }
+  .modal { background:var(--surface); border-radius:12px; padding:28px 28px 24px; width:420px; max-width:95vw; box-shadow:var(--shadow-md); border:1px solid var(--border); animation:slideUp .2s ease; }
+  @keyframes slideUp { from{transform:translateY(12px);opacity:0} to{transform:translateY(0);opacity:1} }
+  .modal h2 { font-size:16px; font-weight:700; margin-bottom:4px; }
+  .modal-slot-info { font-size:12px; color:var(--text2); margin-bottom:20px; }
+  .form-grid { display:grid; gap:14px; }
+  .form-row { display:flex; flex-direction:column; gap:4px; }
+  .form-row label { font-size:11px; font-weight:600; color:var(--text2); text-transform:uppercase; letter-spacing:.05em; }
+  .form-row input, .form-row select, .form-row textarea { border:1px solid var(--border2); border-radius:var(--radius); padding:8px 10px; font-size:13px; font-family:inherit; background:var(--bg); color:var(--text); outline:none; }
+  .form-row input:focus, .form-row select:focus, .form-row textarea:focus { border-color:var(--accent); }
+  .form-row textarea { resize:vertical; min-height:60px; }
+  .form-row-2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .modal-actions { display:flex; gap:8px; margin-top:22px; justify-content:flex-end; }
+  .btn { padding:8px 18px; border-radius:var(--radius); font-size:13px; font-weight:600; cursor:pointer; border:1px solid transparent; font-family:inherit; }
+  .btn-primary { background:var(--accent-dark); color:#fff; }
+  .btn-primary:hover { opacity:.85; }
+  .btn-ghost { background:none; color:var(--text2); border-color:var(--border2); }
+  .btn-ghost:hover { background:var(--surface2); }
+  .btn-danger { background:var(--red-bg); color:var(--red); border-color:#5a2020; }
+</style>
+</head>
+<body>
+
+<div id="setup-screen">
+  <div class="setup-card">
+    <div class="setup-icon">🚚</div>
+    <h1>Brooks Dock Scheduler</h1>
+    <p>BMP Supplies — Enter your name to continue</p>
+    <input type="text" id="setup-name" placeholder="Your name (e.g. Jeff)" maxlength="40">
+    <button id="setup-btn">Open Scheduler</button>
+  </div>
+</div>
+
+<div id="scheduler">
+  <div class="readonly-banner" id="readonly-banner" style="display:none">👀 View Only — You do not have permission to edit bookings</div>
+  <header>
+    <div class="logo">
+      <div class="logo-icon">🚚</div>
+      <div>
+        <div class="logo-text">Brooks Dock Scheduler</div>
+        <div class="logo-sub">BMP Supplies <span class="sync-dot" id="sync-dot"></span></div>
+      </div>
+    </div>
+    <div class="header-right">
+      <span class="user-chip" id="user-label"></span>
+      <div class="week-nav">
+        <button id="btn-prev">&#8249;</button>
+        <span id="week-label"></span>
+        <button id="btn-next">&#8250;</button>
+      </div>
+      <button id="btn-today" class="btn-today">Today</button>
+    </div>
+  </header>
+  <div class="stats-bar">
+    <div class="stat"><div class="stat-dot"></div><span class="stat-val" id="stat-total">0</span><span class="stat-label">bookings this week</span></div>
+    <div class="stat"><div class="stat-dot teal"></div><span class="stat-val" id="stat-rcv">0</span><span class="stat-label">receiving</span></div>
+    <div class="stat"><div class="stat-dot blue"></div><span class="stat-val" id="stat-ship">0</span><span class="stat-label">shipping</span></div>
+    <div class="stat"><div class="stat-dot"></div><span class="stat-val" id="stat-hrs">0</span><span class="stat-label">dock hours</span></div>
+  </div>
+  <div class="legend">
+    <div class="leg"><div class="leg-swatch" style="background:var(--teal-bg);border-color:var(--teal-border)"></div>Receiving</div>
+    <div class="leg"><div class="leg-swatch" style="background:var(--blue-bg);border-color:var(--blue-border)"></div>Shipping</div>
+    <div class="leg"><div class="leg-swatch" style="background:var(--eve-bg);border-color:var(--eve-border)"></div>Evening (6pm / 8pm)</div>
+    <div class="leg"><div class="leg-swatch" style="background:repeating-linear-gradient(135deg,#2e2e30 0,#2e2e30 4px,#18181a 4px,#18181a 8px);border-color:var(--border2)"></div>Holiday/closed</div>
+  </div>
+  <div class="grid-wrap"><div id="grid-container"></div></div>
+</div>
+
+<div class="modal-overlay" id="modal-overlay">
+  <div class="modal">
+    <h2 id="modal-title">Book Slot</h2>
+    <div class="modal-slot-info" id="modal-slot-info"></div>
+    <div class="form-grid">
+      <div class="form-row-2">
+        <div class="form-row"><label>Type</label>
+          <select id="f-type">
+            <option value="receiving">Receiving</option>
+            <option value="shipping">Shipping</option>
+          </select>
+        </div>
+        <div class="form-row"><label>Duration</label>
+          <select id="f-dur">
+            <option value="2">2 hours</option>
+            <option value="4">4 hours</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row"><label>PO # or BOL #</label><input type="text" id="f-ref" placeholder="e.g. PO-4821"></div>
+      <div class="form-row" id="row-contents"><label>Contents</label><textarea id="f-contents" placeholder="Brief description of goods being received"></textarea></div>
+      <div class="form-row"><label>Carrier / Trucker</label><input type="text" id="f-carrier" placeholder="e.g. Day &amp; Ross, Purolator"></div>
+      <div class="form-row"><label>Notes</label><input type="text" id="f-notes" placeholder="Optional notes"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-danger" id="btn-delete" style="display:none">Delete</button>
+      <button class="btn btn-ghost" id="btn-cancel">Cancel</button>
+      <button class="btn btn-primary" id="btn-save">Save Booking</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script>
+(function() {
+  firebase.initializeApp({
+    apiKey: "AIzaSyCIpZsTAqxpSq48c1OXK1qJT1Mc8jUoOUU",
+    authDomain: "bmp-dock.firebaseapp.com",
+    databaseURL: "https://bmp-dock-default-rtdb.firebaseio.com",
+    projectId: "bmp-dock",
+    storageBucket: "bmp-dock.firebasestorage.app",
+    messagingSenderId: "800261334985",
+    appId: "1:800261334985:web:488be5f5fd01ae3ff9ea18"
+  });
+  var db = firebase.database();
+
+  var DAY_HOURS = [7,8,9,10,11,12,13,14,15,16];
+  var EVE_HOURS = [18,20];
+  var ALL_HOURS = DAY_HOURS.concat(EVE_HOURS);
+  var DOORS = ['D1','D2'];
+  var DAYS_SHORT = ['Mon','Tue','Wed','Thu','Fri'];
+
+  var bookings = {};
+  var weekOffset = 0;
+  var userName = '';
+  var dragKey = null;
+  var EDIT_NAMES = ['adam','jeff','zac','grant'];
+  var isReadOnly = false;
+  var modalDate = '', modalHour = 0, modalDoor = '', editKey = null;
+
+  // ── Helpers ───────────────────────────────────────────────────────────
+  function easterSunday(y) {
+    var a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4;
+    var f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3);
+    var h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4;
+    var l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451);
+    var mo=Math.floor((h+l-7*m+114)/31),dy=(h+l-7*m+114)%31+1;
+    return new Date(y,mo-1,dy);
+  }
+  function sameDay(a,b) { return a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate(); }
+  function isHoliday(d) {
+    var y=d.getFullYear(),m=d.getMonth()+1,day=d.getDate(),dow=d.getDay();
+    if(m===1&&day===1)return true; if(m===7&&day===1)return true;
+    if(m===11&&day===11)return true; if(m===12&&day===25)return true; if(m===12&&day===26)return true;
+    var easter=easterSunday(y);
+    var gf=new Date(easter); gf.setDate(gf.getDate()-2);
+    var em=new Date(easter); em.setDate(em.getDate()+1);
+    if(sameDay(d,gf)||sameDay(d,em))return true;
+    if(m===2&&dow===1&&day>=15&&day<=21)return true;
+    if(m===5&&dow===1&&day>=18&&day<=24)return true;
+    if(m===8&&dow===1&&day<=7)return true;
+    if(m===9&&dow===1&&day<=7)return true;
+    if(m===10&&dow===1&&day>=8&&day<=14)return true;
+    return false;
+  }
+  function dateKey(d) { return d.toISOString().slice(0,10); }
+  function getMon(offset) {
+    var now=new Date(); now.setHours(0,0,0,0);
+    var dow=now.getDay(), diff=dow===0?-6:1-dow;
+    var mon=new Date(now); mon.setDate(now.getDate()+diff+offset*7);
+    return mon;
+  }
+  function getWeekDays(offset) {
+    var mon=getMon(offset);
+    return [0,1,2,3,4].map(function(i){ var d=new Date(mon); d.setDate(mon.getDate()+i); return d; });
+  }
+  function fmtDate(d) { return d.toLocaleDateString('en-CA',{month:'short',day:'numeric'}); }
+  function fmtHour(h) { if(h===0)return'12am'; if(h<12)return h+'am'; if(h===12)return'12pm'; return(h-12)+'pm'; }
+  function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function normDoor(v) { var s=String(v); if(s==='1')return'D1'; if(s==='2')return'D2'; return s; }
+
+  function getBookingAt(ds,hour,door) {
+    var keys=Object.keys(bookings);
+    for(var i=0;i<keys.length;i++){
+      var b=bookings[keys[i]];
+      if(b.date===ds&&b.door===door&&hour>=b.hour&&hour<b.hour+b.dur)return b;
+    }
+    return null;
+  }
+  function isSlotFree(ds,hour,door,skipKey) {
+    var keys=Object.keys(bookings);
+    for(var i=0;i<keys.length;i++){
+      var k=keys[i], b=bookings[k];
+      if(skipKey&&k===skipKey)continue;
+      if(b.date===ds&&b.door===door&&hour>=b.hour&&hour<b.hour+b.dur)return false;
+    }
+    return true;
+  }
+
+  // ── Render ────────────────────────────────────────────────────────────
+  function render() {
+    var days=getWeekDays(weekOffset);
+    var today=new Date(); today.setHours(0,0,0,0);
+    var mon=days[0],fri=days[4];
+    document.getElementById('week-label').textContent=fmtDate(mon)+' \u2013 '+fmtDate(fri)+', '+fri.getFullYear();
+
+    var total=0,rcv=0,ship=0,hrs=0;
+    var weekDates={};
+    days.forEach(function(d){ weekDates[dateKey(d)]=true; });
+    Object.keys(bookings).forEach(function(k){
+      var b=bookings[k];
+      if(weekDates[b.date]){ total++; hrs+=b.dur; if(b.type==='receiving')rcv++;else ship++; }
+    });
+    document.getElementById('stat-total').textContent=total;
+    document.getElementById('stat-rcv').textContent=rcv;
+    document.getElementById('stat-ship').textContent=ship;
+    document.getElementById('stat-hrs').textContent=hrs;
+
+    var html='<table><thead><tr><th class="time-col"></th>';
+    days.forEach(function(d,i){
+      var isToday=sameDay(d,today);
+      var hol=isHoliday(d)||d.getDay()===0||d.getDay()===6;
+      html+='<th colspan="2"><div class="day-hdr'+(isToday?' today-hdr':'')+'">'+
+        DAYS_SHORT[i]+(isToday?'<span class="today-dot"></span>':'')+
+        '<br><span class="day-date">'+fmtDate(d)+'</span>'+
+        (hol?'<br><span class="hol-badge">Closed</span>':'')+
+        '</div></th>';
+    });
+    html+='</tr><tr><th class="time-col"></th>';
+    days.forEach(function(){ DOORS.forEach(function(door){ html+='<th class="door-th">'+door+'</th>'; }); });
+    html+='</tr></thead><tbody>';
+
+    ALL_HOURS.forEach(function(hour){
+      var isEve=hour>=18;
+      if(hour===18){
+        html+='<tr class="eve-divider"><td></td><td colspan="'+(days.length*2)+'">'+
+          '<div class="eve-divider-inner"><div class="eve-line"></div>'+
+          '<span>Evening Slots \u2014 6 PM &amp; 8 PM</span>'+
+          '<div class="eve-line"></div></div></td></tr>';
+      }
+      html+='<tr><td class="time-td'+(isEve?' eve':'')+'">'+fmtHour(hour)+'</td>';
+      days.forEach(function(d){
+        var closed=d.getDay()===0||d.getDay()===6||isHoliday(d);
+        var ds=dateKey(d);
+        DOORS.forEach(function(door){
+          if(closed){ html+='<td class="slot closed"></td>'; return; }
+          var b=getBookingAt(ds,hour,door);
+          if(b){
+            if(b.hour===hour){
+              var sk=b.key.replace(/'/g,"\\'");
+              html+='<td class="slot booked-'+b.type+'" draggable="true" data-key="'+esc(b.key)+'">'+
+                '<div class="slot-inner">'+
+                '<div class="slot-ref">'+(b.type==='receiving'?'\u{1F4E5}':'\u{1F4E4}')+' '+esc(b.ref||'\u2014')+'</div>'+
+                (b.carrier?'<div class="slot-meta">'+esc(b.carrier)+'</div>':'')+
+                (b.notes?'<div class="slot-notes">'+esc(b.notes)+'</div>':'')+
+                '</div></td>';
+            } else {
+              html+='<td class="slot booked-'+b.type+' continuation"></td>';
+            }
+          } else {
+            html+='<td class="slot'+(isEve?' eve-slot':'')+'" data-date="'+ds+'" data-hour="'+hour+'" data-door="'+door+'">'+
+              '<div class="add-icon">+</div></td>';
+          }
+        });
+      });
+      html+='</tr>';
+    });
+    html+='</tbody></table>';
+    document.getElementById('grid-container').innerHTML=html;
+    attachGridEvents();
+    if(isReadOnly){ document.querySelectorAll('#grid-container td.slot').forEach(function(td){ td.classList.add('ro'); }); }
+  }
+
+  function attachGridEvents() {
+    // Slot clicks
+    document.querySelectorAll('#grid-container td.slot:not(.closed):not(.continuation)').forEach(function(td){
+      if(td.dataset.date){
+        td.addEventListener('click', function(){ if(isReadOnly)return; openNew(td.dataset.date, parseInt(td.dataset.hour), td.dataset.door); });
+      } else if(td.dataset.key){
+        td.addEventListener('click', function(){ if(isReadOnly)return; openEdit(td.dataset.key); });
+      }
+      // Drag
+      if(td.draggable){
+        td.addEventListener('dragstart', function(e){ if(isReadOnly){e.preventDefault();return;} dragKey=td.dataset.key; td.style.opacity='.4'; });
+        td.addEventListener('dragend', function(){ td.style.opacity=''; });
+      }
+      if(td.dataset.date){
+        td.addEventListener('dragover', function(e){ e.preventDefault(); td.classList.add('drag-over'); });
+        td.addEventListener('dragleave', function(){ td.classList.remove('drag-over'); });
+        td.addEventListener('drop', function(e){
+          td.classList.remove('drag-over');
+          if(!dragKey)return;
+          var b=bookings[dragKey]; if(!b)return;
+          var ds=td.dataset.date, hour=parseInt(td.dataset.hour), door=td.dataset.door;
+          for(var h=hour;h<hour+b.dur;h++){
+            if(!isSlotFree(ds,h,door,dragKey)){ showToast('Slot already taken'); return; }
+          }
+          db.ref('bookings/'+dragKey).update({date:ds,hour:hour,door:door});
+          showToast('Booking moved \u2713');
+          dragKey=null;
+        });
+      }
+    });
+  }
+
+  // ── Firebase ──────────────────────────────────────────────────────────
+  function startRealtime() {
+    db.ref('bookings').on('value', function(snap){
+      bookings={};
+      var val=snap.val()||{};
+      Object.keys(val).forEach(function(k){
+        var v=val[k];
+        if(v && v.date && v.hour!==undefined && v.door!==undefined){
+          bookings[k]=Object.assign({},v,{key:k, door:normDoor(v.door)});
+        }
+      });
+      document.getElementById('sync-dot').className='sync-dot live';
+      render();
+    }, function(err){
+      document.getElementById('sync-dot').className='sync-dot error';
+      showToast('DB error: '+err.message);
+    });
+  }
+
+  // ── Setup ─────────────────────────────────────────────────────────────
+  function showScheduler(name) {
+    userName=name;
+    isReadOnly = EDIT_NAMES.indexOf(name.toLowerCase().trim()) === -1;
+    document.getElementById('setup-screen').style.display='none';
+    document.getElementById('scheduler').style.display='block';
+    document.getElementById('user-label').textContent=name + (isReadOnly ? ' 👀' : '');
+    document.getElementById('readonly-banner').style.display=isReadOnly?'block':'none';
+    startRealtime();
+  }
+
+  document.getElementById('setup-btn').addEventListener('click', function(){
+    var name=document.getElementById('setup-name').value.trim();
+    if(!name){ alert('Please enter your name.'); return; }
+    showScheduler(name);
+  });
+  document.getElementById('setup-name').addEventListener('keydown', function(e){
+    if(e.key==='Enter') document.getElementById('setup-btn').click();
+  });
+
+  // Nav buttons
+  document.getElementById('btn-prev').addEventListener('click', function(){ weekOffset--; render(); });
+  document.getElementById('btn-next').addEventListener('click', function(){ weekOffset++; render(); });
+  document.getElementById('btn-today').addEventListener('click', function(){ weekOffset=0; render(); });
+
+  // ── Modal ─────────────────────────────────────────────────────────────
+  document.getElementById('f-type').addEventListener('change', function(){
+    document.getElementById('row-contents').style.display=this.value==='receiving'?'':'none';
+  });
+  document.getElementById('btn-cancel').addEventListener('click', closeModal);
+  document.getElementById('modal-overlay').addEventListener('click', function(e){ if(e.target===this)closeModal(); });
+  document.getElementById('btn-delete').addEventListener('click', function(){
+    if(!editKey)return;
+    if(!confirm('Delete this booking?'))return;
+    db.ref('bookings/'+editKey).remove();
+    closeModal();
+    showToast('Booking deleted');
+  });
+  document.getElementById('btn-save').addEventListener('click', function(){
+    var type=document.getElementById('f-type').value;
+    var dur=parseInt(document.getElementById('f-dur').value);
+    var ref=document.getElementById('f-ref').value.trim();
+    var contents=document.getElementById('f-contents').value.trim();
+    var carrier=document.getElementById('f-carrier').value.trim();
+    var notes=document.getElementById('f-notes').value.trim();
+    if(!ref){ alert('Please enter a PO # or BOL #.'); return; }
+    for(var h=modalHour;h<modalHour+dur;h++){
+      if(!isSlotFree(modalDate,h,modalDoor,editKey)){ alert('Overlaps with an existing booking.'); return; }
+    }
+    var key=editKey||(String(Date.now())+String(Math.floor(Math.random()*10000)));
+    db.ref('bookings/'+key).set({key:key,date:modalDate,hour:modalHour,door:modalDoor,type:type,dur:dur,ref:ref,contents:contents,carrier:carrier,notes:notes,bookedBy:userName});
+    closeModal();
+    showToast(editKey?'Booking updated \u2713':'Booking saved \u2713');
+  });
+
+  function openNew(ds,hour,door){
+    editKey=null; modalDate=ds; modalHour=hour; modalDoor=door;
+    document.getElementById('modal-title').textContent='Book Slot';
+    var d=new Date(ds+'T12:00:00');
+    document.getElementById('modal-slot-info').textContent=d.toLocaleDateString('en-CA',{weekday:'long',month:'long',day:'numeric'})+' \u00b7 '+fmtHour(hour)+' \u00b7 Door '+door;
+    document.getElementById('f-type').value='receiving';
+    document.getElementById('f-dur').value='2';
+    document.getElementById('f-ref').value='';
+    document.getElementById('f-contents').value='';
+    document.getElementById('f-carrier').value='';
+    document.getElementById('f-notes').value='';
+    document.getElementById('row-contents').style.display='';
+    document.getElementById('btn-delete').style.display='none';
+    document.getElementById('modal-overlay').classList.add('open');
+    setTimeout(function(){ document.getElementById('f-ref').focus(); },50);
+  }
+  function openEdit(key){
+    var b=bookings[key]; if(!b)return;
+    editKey=key; modalDate=b.date; modalHour=b.hour; modalDoor=b.door;
+    document.getElementById('modal-title').textContent='Edit Booking';
+    var d=new Date(b.date+'T12:00:00');
+    document.getElementById('modal-slot-info').textContent=d.toLocaleDateString('en-CA',{weekday:'long',month:'long',day:'numeric'})+' \u00b7 '+fmtHour(b.hour)+' \u00b7 Door '+b.door;
+    document.getElementById('f-type').value=b.type||'receiving';
+    document.getElementById('f-dur').value=String(b.dur||2);
+    document.getElementById('f-ref').value=b.ref||'';
+    document.getElementById('f-contents').value=b.contents||'';
+    document.getElementById('f-carrier').value=b.carrier||'';
+    document.getElementById('f-notes').value=b.notes||'';
+    document.getElementById('row-contents').style.display=b.type==='receiving'?'':'none';
+    document.getElementById('btn-delete').style.display='';
+    document.getElementById('modal-overlay').classList.add('open');
+  }
+  function closeModal(){ document.getElementById('modal-overlay').classList.remove('open'); }
+
+  // ── Toast ─────────────────────────────────────────────────────────────
+  var toastTimer=null;
+  function showToast(msg){
+    var t=document.getElementById('toast');
+    t.textContent=msg; t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer=setTimeout(function(){ t.classList.remove('show'); },2500);
+  }
+
+  // ── Auto-login ────────────────────────────────────────────────────────
+  window.addEventListener('load', function(){
+    document.getElementById('setup-screen').style.display='flex';
+  });
+
+})();
+</script>
+</body>
+</html>
